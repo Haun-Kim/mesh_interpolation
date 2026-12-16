@@ -164,6 +164,7 @@ def main(argv=None):
         if args.offline and (to_download or missing_derived or to_extract):
             count = len(to_download) + len(missing_derived) + sum(len(m) for _, m in to_extract)
             raise ValueError(f"{count}개 파일이 없거나 해시가 다릅니다 (--offline)")
+        
         # 2. 내려받기
         if to_download:
             print(f"내려받는 중: {spec['repository']} (commit {spec['commit'][:12]})")
@@ -176,11 +177,13 @@ def main(argv=None):
             with ThreadPoolExecutor(max_workers=4) as executor:
                 for done, path in enumerate(executor.map(download, archive_download), 1):
                     print(f"  {done}/{len(archive_download)} 완료 ({path})", flush=True)
+        
         # 3. MIT 압축 파일에서 OBJ 꺼내기
         for archive, missing in to_extract:
             extract_members(archive, missing)
         if to_extract:
             print(f"MIT 모델 파일 {sum(len(m) for _, m in to_extract)}개 꺼냄, 해시 확인 완료")
+        
         # 4. SCAPE 공통 삼각형 파일 만들기
         if missing_derived:
             reference, faces = load_mesh(ROOT / common["faces_from"])

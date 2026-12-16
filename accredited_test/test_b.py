@@ -52,7 +52,7 @@ class SetupError(RuntimeError):
 
 
 def measure_interpolation(V0, V1, F, frames):
-    """보간 객체 생성부터 마지막 프레임 계산까지의 경과 시간(초)을 잰다."""
+    """보간 객체 생성부터 마지막 프레임 계산까지의 경과 시간(초) 측정"""
     start = time.perf_counter()  # ---- 측정 시작
     interpolator = ShapeInterpolator(V0, V1, F)
     sequence = interpolator.sequence(frames)
@@ -61,6 +61,7 @@ def measure_interpolation(V0, V1, F, frames):
 
 
 def check_result(sequence, V0, V1, frames):
+    """ 첫/끝 프레임이 원본·목표 모델을 재현하는지 검사. 유한값 여부와 상대오차를 반환 """
     scale = float(np.linalg.norm(np.ptp(V0, axis=0)))
     finite = len(sequence) == frames and all(np.isfinite(X).all() for X in sequence)
     source_error = float(np.abs(sequence[0] - V0).max()) / scale if finite else float("nan")
@@ -89,10 +90,12 @@ def load_case(case, vertex_range, cache):
     start = time.perf_counter()
     for side in ("source", "target"):
         relative, expected = case[side], case[f"{side}_sha256"]
+        
         if relative not in cache:
             path = ROOT / relative
             if not path.is_file():
                 raise SetupError(f"{case['id']}: 시험 데이터가 없습니다: {relative}")
+            
             actual = sha256(path)
             if actual != expected:
                 raise SetupError(
@@ -100,11 +103,13 @@ def load_case(case, vertex_range, cache):
                     f"  기대값 {expected}\n  실제값 {actual}"
                 )
             cache[relative] = (expected, load_mesh(path))
+        
         elif cache[relative][0] != expected:
             raise SetupError(
                 f"{case['id']}: 같은 파일에 서로 다른 해시가 적혀 있습니다: {relative}"
             )
         meshes.append(cache[relative][1])
+        
     (V0, F0), (V1, F1) = meshes
     V0, V1, F = validate_mesh_pair(V0, F0, V1, F1)
     load_s = time.perf_counter() - start
@@ -272,7 +277,10 @@ def main(argv=None):
         log(f"[시험 준비 오류] {error}")
         log("시험 데이터 준비 방법은 accredited_test/README.md 를 참고하세요.")
         return 2
+    
     groups = list(dict.fromkeys(case["group"] for case, *_ in loaded))
+    
+    
     log(f"시험 데이터   모델 {len(cache)}개, 모델 쌍 {len(loaded)}개 ({len(groups)}개 분류)")
     log("입력 확인     SHA-256 해시, 대응 관계(같은 정점 수와 연결 구조), 정점 수 범위 확인 완료")
     log()
@@ -285,6 +293,8 @@ def main(argv=None):
     )
     log(header)
     log("-" * 78)
+    
+    
     measurements = []
     for repeat in range(args.repeat):
         for case, V0, V1, F, load_s in loaded:
